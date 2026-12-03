@@ -402,7 +402,7 @@ def _base_ydl_opts(use_cookies: bool = False) -> dict[str, Any]:
         "outtmpl": str(DOWNLOAD_DIR / "%(title)s [%(id)s].%(ext)s"),
         "extractor_args": {
             "youtube": {
-                "player_client": ["android", "tv", "web"],
+                "player_client": ["web_safari", "mweb", "tv"],
             }
         },
     }
