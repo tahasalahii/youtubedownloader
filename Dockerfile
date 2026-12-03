@@ -7,8 +7,7 @@ WORKDIR /app
 
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir --prefix=/install -U pip \
-    && pip install --no-cache-dir --prefix=/install -r requirements.txt
+RUN python -m pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 
 FROM python:3.13-slim
@@ -26,8 +25,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /install /install
+RUN python -m pip install --no-cache-dir -U yt-dlp
+
 COPY . .
 
 RUN mkdir -p /app/downloads
+
+EXPOSE 8080
 
 CMD ["python", "main.py"]
