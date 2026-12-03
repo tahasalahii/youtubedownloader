@@ -346,6 +346,244 @@
 #         return {"success": False, "error": _format_error_message(e)}
 
 
+# import logging
+# import os
+# import re
+# from pathlib import Path
+# from typing import Any
+# import yt_dlp
+
+# DOWNLOAD_DIR = Path(os.getenv("DOWNLOAD_DIR", "downloads"))
+# UNAVAILABLE_MSG = "The service is currently unavailable\nPlease try again later."
+
+# VIDEO_QUALITIES = ["1080p", "720p", "480p", "360p", "Best"]
+# AUDIO_QUALITIES = ["320", "192", "128"]
+
+# _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m|\[[0-9;]*m")
+# _AUTH_ERROR_KEYWORDS = (
+#     "sign in",
+#     "confirm you’re not a bot",
+#     "confirm you're not a bot",
+#     "cookies",
+#     "age-restricted",
+#     "members-only",
+#     "login required",
+# )
+
+
+# def _format_error_message(exc: Exception) -> str:
+#     cleaned = _ANSI_ESCAPE_RE.sub("", str(exc)).strip()
+#     logging.warning("yt-dlp error: %s", cleaned)
+#     return UNAVAILABLE_MSG
+
+
+# def _get_proxy_url() -> str | None:
+#     proxy = (os.getenv("PROXY_URL") or "").strip()
+#     return proxy or None
+
+
+# def _get_cookies_file() -> str | None:
+#     cookies_env = (os.getenv("COOKIES_PATH") or "").strip()
+#     if not cookies_env:
+#         return None
+#     p = Path(cookies_env)
+#     return str(p) if p.is_file() else None
+
+
+# def _base_ydl_opts(use_cookies: bool = False) -> dict[str, Any]:
+#     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+#     opts: dict[str, Any] = {
+#         "quiet": True,
+#         "no_warnings": True,
+#         "noplaylist": True,
+#         "retries": 5,
+#         "fragment_retries": 5,
+#         "socket_timeout": 30,
+#         "outtmpl": str(DOWNLOAD_DIR / "%(title)s [%(id)s].%(ext)s"),
+#         "extractor_args": {
+#             "youtube": {
+#                 "player_client": ["web_safari", "mweb", "tv"],
+#             }
+#         },
+#     }
+
+#     proxy_url = _get_proxy_url()
+#     if proxy_url:
+#         opts["proxy"] = proxy_url
+
+#     if use_cookies:
+#         cookie_file = _get_cookies_file()
+#         if cookie_file:
+#             opts["cookiefile"] = cookie_file
+
+#     return opts
+
+
+# def _is_auth_error(exc: Exception) -> bool:
+#     msg = _ANSI_ESCAPE_RE.sub("", str(exc)).lower()
+#     return any(k in msg for k in _AUTH_ERROR_KEYWORDS)
+
+
+# def _extract_with_fallback(build_opts_fn, url: str, download: bool) -> dict[str, Any]:
+#     no_cookie_opts = build_opts_fn(use_cookies=False)
+#     try:
+#         with yt_dlp.YoutubeDL(no_cookie_opts) as ydl:
+#             info = ydl.extract_info(url, download=download)
+#             if not info:
+#                 raise RuntimeError("Empty metadata returned by yt-dlp.")
+#             return info
+#     except Exception as first_exc:
+#         if _is_auth_error(first_exc) and _get_cookies_file():
+#             logging.info("Retrying yt-dlp with cookies after auth/bot challenge.")
+#             cookie_opts = build_opts_fn(use_cookies=True)
+#             with yt_dlp.YoutubeDL(cookie_opts) as ydl:
+#                 info = ydl.extract_info(url, download=download)
+#                 if not info:
+#                     raise RuntimeError("Empty metadata returned by yt-dlp.")
+#                 return info
+#         raise
+
+
+# def _video_format_selector(quality: str) -> str:
+#     mapping = {
+#         "1080p": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b",
+#         "720p": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b",
+#         "480p": "bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b",
+#         "360p": "bv*[height<=360][ext=mp4]+ba[ext=m4a]/bv*[height<=360]+ba/b",
+#         "Best": "bv*+ba/b",
+#     }
+#     return mapping.get(quality, "bv*+ba/b")
+
+
+# def procces_youtube(url: str, download_type: str = "video") -> dict[str, Any]:
+#     def build_opts(use_cookies: bool) -> dict[str, Any]:
+#         opts = _base_ydl_opts(use_cookies=use_cookies)
+#         opts["skip_download"] = True
+#         return opts
+
+#     try:
+#         info = _extract_with_fallback(build_opts, url=url, download=False)
+
+#         if download_type == "audio":
+#             available_qualities = AUDIO_QUALITIES
+#         else:
+#             heights = set()
+#             for fmt in info.get("formats") or []:
+#                 h = fmt.get("height")
+#                 vcodec = fmt.get("vcodec")
+#                 if h and vcodec and vcodec != "none":
+#                     for target_h in (1080, 720, 480, 360):
+#                         if h >= target_h:
+#                             heights.add(f"{target_h}p")
+#             ordered = [q for q in ["1080p", "720p", "480p", "360p"] if q in heights]
+#             ordered.append("Best")
+#             available_qualities = ordered
+
+#         return {
+#             "success": True,
+#             "title": info.get("title"),
+#             "duration": info.get("duration"),
+#             "width": info.get("width"),
+#             "height": info.get("height"),
+#             "thumbnail": info.get("thumbnail"),
+#             "download_type": download_type,
+#             "available_qualities": available_qualities,
+#         }
+#     except Exception as e:
+#         return {"success": False, "error": _format_error_message(e)}
+
+
+# def download_youtube_media(
+#     url: str, download_type: str = "video", quality: str = "Best"
+# ) -> dict[str, Any]:
+#     def build_opts(use_cookies: bool) -> dict[str, Any]:
+#         opts = _base_ydl_opts(use_cookies=use_cookies)
+#         opts["writethumbnail"] = True
+
+#         if download_type == "audio":
+#             bitrate = quality if quality in AUDIO_QUALITIES else "320"
+#             opts["format"] = "ba/b"
+#             opts["postprocessors"] = [
+#                 {
+#                     "key": "FFmpegExtractAudio",
+#                     "preferredcodec": "mp3",
+#                     "preferredquality": bitrate,
+#                 },
+#                 {
+#                     "key": "FFmpegThumbnailsConvertor",
+#                     "format": "jpg",
+#                 },
+#             ]
+#         else:
+#             opts["format"] = _video_format_selector(quality)
+#             opts["merge_output_format"] = "mp4"
+#             opts["postprocessor_args"] = {
+#                 "merger": ["-movflags", "+faststart"],
+#             }
+#             opts["postprocessors"] = [
+#                 {
+#                     "key": "FFmpegThumbnailsConvertor",
+#                     "format": "jpg",
+#                 }
+#             ]
+#         return opts
+
+#     try:
+#         info = _extract_with_fallback(build_opts, url=url, download=True)
+
+#         with yt_dlp.YoutubeDL(_base_ydl_opts(use_cookies=False)) as ydl:
+#             base_filename = Path(ydl.prepare_filename(info))
+
+#         if download_type == "audio":
+#             final_path = base_filename.with_suffix(".mp3")
+#         else:
+#             final_path = base_filename.with_suffix(".mp4")
+
+#         if not final_path.exists():
+#             candidates = sorted(
+#                 DOWNLOAD_DIR.glob(f"*[{info.get('id')}]*"),
+#                 key=lambda p: p.stat().st_mtime,
+#                 reverse=True,
+#             )
+#             media_candidates = [
+#                 p
+#                 for p in candidates
+#                 if p.suffix.lower() in (".mp4", ".mp3", ".m4a", ".webm")
+#             ]
+#             if media_candidates:
+#                 final_path = media_candidates[0]
+
+#         thumb_path: Path | None = None
+#         possible_thumbs = [
+#             base_filename.with_suffix(".jpg"),
+#             base_filename.with_suffix(".webp"),
+#             base_filename.with_suffix(".png"),
+#         ]
+#         for pt in possible_thumbs:
+#             if pt.exists():
+#                 thumb_path = pt
+#                 break
+
+#         if not thumb_path and info.get("id"):
+#             for img_ext in (".jpg", ".jpeg", ".png", ".webp"):
+#                 matches = list(DOWNLOAD_DIR.glob(f"*[{info['id']}]*{img_ext}"))
+#                 if matches:
+#                     thumb_path = matches[0]
+#                     break
+
+#         return {
+#             "success": True,
+#             "file_path": str(final_path),
+#             "thumbnail_path": str(thumb_path) if thumb_path else None,
+#             "title": info.get("title"),
+#             "duration": info.get("duration"),
+#             "width": info.get("width"),
+#             "height": info.get("height"),
+#         }
+#     except Exception as e:
+#         return {"success": False, "error": _format_error_message(e)}
+
+
 import logging
 import os
 import re
@@ -385,9 +623,13 @@ def _get_proxy_url() -> str | None:
 def _get_cookies_file() -> str | None:
     cookies_env = (os.getenv("COOKIES_PATH") or "").strip()
     if not cookies_env:
+        logging.info("Cookies check: COOKIES_PATH is empty.")
         return None
     p = Path(cookies_env)
-    return str(p) if p.is_file() else None
+    exists = p.is_file()
+    size = p.stat().st_size if exists else 0
+    logging.info("Cookies check: path=%s exists=%s size=%s", p, exists, size)
+    return str(p) if (exists and size > 0) else None
 
 
 def _base_ydl_opts(use_cookies: bool = False) -> dict[str, Any]:
