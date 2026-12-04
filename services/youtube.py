@@ -1014,6 +1014,13 @@ async def _fetch_info_remote(url: str, download_type: str = "video") -> dict[str
         return response.json()
 
 
+def _get_worker_url() -> str:
+    url = (os.getenv("YT_WORKER_URL") or YT_WORKER_URL or "").strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        url = f"https://{url}"
+    return url
+
+
 async def _download_media_remote(
     url: str,
     download_type: str = "video",
