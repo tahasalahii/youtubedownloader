@@ -976,7 +976,6 @@
 #         )
 #     return await asyncio.to_thread(_download_local, url, download_type, quality)
 
-
 import asyncio
 import os
 from pathlib import Path
@@ -989,6 +988,21 @@ YT_WORKER_URL = os.getenv("YT_WORKER_URL", "").strip().rstrip("/")
 PROXY_URL = os.getenv("PROXY_URL", "").strip()
 COOKIES_PATH = os.getenv("COOKIES_PATH", "").strip()
 UNAVAILABLE_MSG = "The service is currently unavailable\nPlease try again later."
+
+
+def _get_worker_url() -> str:
+    raw = (
+        (os.getenv("YT_WORKER_URL") or YT_WORKER_URL or "")
+        .strip()
+        .strip('"')
+        .strip("'")
+        .rstrip("/")
+    )
+    if not raw:
+        return ""
+    if not raw.startswith(("http://", "https://")):
+        raw = f"https://{raw}"
+    return raw
 
 
 def _base_ydl_opts() -> dict[str, Any]:
@@ -1005,20 +1019,16 @@ def _base_ydl_opts() -> dict[str, Any]:
 
 
 async def _fetch_info_remote(url: str, download_type: str = "video") -> dict[str, Any]:
+    worker_url = _get_worker_url()
+    if not worker_url:
+        raise ValueError("YT_WORKER_URL is empty or not set in environment.")
     async with httpx.AsyncClient(timeout=120.0) as client:
         response = await client.post(
-            f"{YT_WORKER_URL}/info",
+            f"{worker_url}/info",
             json={"url": url, "download_type": download_type},
         )
         response.raise_for_status()
         return response.json()
-
-
-def _get_worker_url() -> str:
-    url = (os.getenv("YT_WORKER_URL") or YT_WORKER_URL or "").strip().rstrip("/")
-    if url and not url.startswith(("http://", "https://")):
-        url = f"https://{url}"
-    return url
 
 
 async def _download_media_remote(
@@ -1026,6 +1036,10 @@ async def _download_media_remote(
     download_type: str = "video",
     quality: str = "Best",
 ) -> Path:
+    worker_url = _get_worker_url()
+    if not worker_url:
+        raise ValueError("YT_WORKER_URL is empty or not set in environment.")
+
     tmp_dir = tempfile.mkdtemp(prefix="yt_bot_")
     ext = ".mp3" if download_type == "audio" else ".mp4"
     out_file = Path(tmp_dir) / f"media{ext}"
@@ -1033,7 +1047,7 @@ async def _download_media_remote(
     async with httpx.AsyncClient(timeout=600.0) as client:
         async with client.stream(
             "POST",
-            f"{YT_WORKER_URL}/download",
+            f"{worker_url}/download",
             json={
                 "url": url,
                 "download_type": download_type,
@@ -1110,8 +1124,9 @@ async def procces_youtube(url: str, *args: Any, **kwargs: Any) -> dict[str, Any]
     download_type = kwargs.get("download_type") or (
         args[0] if len(args) > 0 and isinstance(args[0], str) else "video"
     )
+    worker_url = _get_worker_url()
     try:
-        if YT_WORKER_URL:
+        if worker_url:
             data = await _fetch_info_remote(url=url, download_type=download_type)
         else:
             data = await asyncio.to_thread(_extract_info_local, url)
@@ -1139,8 +1154,9 @@ async def download_youtube_media(
     download_type: str = "video",
     quality: str = "Best",
 ) -> dict[str, Any]:
+    worker_url = _get_worker_url()
     try:
-        if YT_WORKER_URL:
+        if worker_url:
             file_path = await _download_media_remote(
                 url=url,
                 download_type=download_type,
