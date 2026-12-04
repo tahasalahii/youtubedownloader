@@ -837,6 +837,7 @@ import yt_dlp
 YT_WORKER_URL = os.getenv("YT_WORKER_URL", "").strip().rstrip("/")
 PROXY_URL = os.getenv("PROXY_URL", "").strip()
 COOKIES_PATH = os.getenv("COOKIES_PATH", "").strip()
+UNAVAILABLE_MSG = "The service is currently unavailable\nPlease try again later."
 
 
 def _base_ydl_opts() -> dict[str, Any]:
