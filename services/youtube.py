@@ -826,6 +826,157 @@
 #         return {"success": False, "error": _format_error_message(e)}
 
 
+# import asyncio
+# import os
+# from pathlib import Path
+# import tempfile
+# from typing import Any
+# import httpx
+# import yt_dlp
+
+# YT_WORKER_URL = os.getenv("YT_WORKER_URL", "").strip().rstrip("/")
+# PROXY_URL = os.getenv("PROXY_URL", "").strip()
+# COOKIES_PATH = os.getenv("COOKIES_PATH", "").strip()
+# UNAVAILABLE_MSG = "The service is currently unavailable\nPlease try again later."
+
+
+# def _base_ydl_opts() -> dict[str, Any]:
+#     opts: dict[str, Any] = {
+#         "quiet": True,
+#         "no_warnings": True,
+#         "noplaylist": True,
+#     }
+#     if PROXY_URL:
+#         opts["proxy"] = PROXY_URL
+#     if COOKIES_PATH and Path(COOKIES_PATH).is_file():
+#         opts["cookiefile"] = COOKIES_PATH
+#     return opts
+
+
+# async def procces_youtube(url: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+#     download_type = kwargs.get("download_type") or (
+#         args[0] if len(args) > 0 and isinstance(args[0], str) else "video"
+#     )
+#     if YT_WORKER_URL:
+#         return await _fetch_info_remote(url=url, download_type=download_type)
+#     return await asyncio.to_thread(_extract_info_local, url)
+
+
+# async def _fetch_info_remote(url: str, download_type: str = "video") -> dict[str, Any]:
+#     async with httpx.AsyncClient(timeout=120.0) as client:
+#         response = await client.post(
+#             f"{YT_WORKER_URL}/info",
+#             json={"url": url, "download_type": download_type},
+#         )
+#         response.raise_for_status()
+#         return response.json()
+
+
+# async def _download_media_remote(
+#     url: str,
+#     download_type: str = "video",
+#     quality: str = "Best",
+# ) -> Path:
+#     tmp_dir = tempfile.mkdtemp(prefix="yt_bot_")
+#     ext = ".mp3" if download_type == "audio" else ".mp4"
+#     out_file = Path(tmp_dir) / f"media{ext}"
+
+#     async with httpx.AsyncClient(timeout=600.0) as client:
+#         async with client.stream(
+#             "POST",
+#             f"{YT_WORKER_URL}/download",
+#             json={
+#                 "url": url,
+#                 "download_type": download_type,
+#                 "quality": quality,
+#             },
+#         ) as response:
+#             response.raise_for_status()
+#             with open(out_file, "wb") as f:
+#                 async for chunk in response.aiter_bytes(chunk_size=1024 * 256):
+#                     f.write(chunk)
+
+#     return out_file
+
+
+# def _extract_info_local(url: str) -> dict[str, Any]:
+#     opts = _base_ydl_opts()
+#     opts["skip_download"] = True
+#     with yt_dlp.YoutubeDL(opts) as ydl:
+#         info = ydl.extract_info(url, download=False)
+#     return {
+#         "title": info.get("title"),
+#         "duration": info.get("duration"),
+#         "width": info.get("width"),
+#         "height": info.get("height"),
+#         "thumbnail": info.get("thumbnail"),
+#     }
+
+
+# def _download_local(
+#     url: str, download_type: str = "video", quality: str = "Best"
+# ) -> Path:
+#     tmp_dir = tempfile.mkdtemp(prefix="yt_local_")
+#     outtmpl = str(Path(tmp_dir) / "%(title)s [%(id)s].%(ext)s")
+
+#     opts = _base_ydl_opts()
+#     opts["outtmpl"] = outtmpl
+
+#     if download_type == "audio":
+#         bitrate = quality if quality in ("320", "192", "128") else "320"
+#         opts["format"] = "ba/b"
+#         opts["postprocessors"] = [
+#             {
+#                 "key": "FFmpegExtractAudio",
+#                 "preferredcodec": "mp3",
+#                 "preferredquality": bitrate,
+#             }
+#         ]
+#     else:
+#         q_map = {
+#             "1080p": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b",
+#             "720p": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b",
+#             "480p": "bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b",
+#             "360p": "bv*[height<=360][ext=mp4]+ba[ext=m4a]/bv*[height<=360]+ba/b",
+#             "Best": "bv*+ba/b",
+#         }
+#         opts["format"] = q_map.get(quality, "bv*+ba/b")
+#         opts["merge_output_format"] = "mp4"
+
+#     with yt_dlp.YoutubeDL(opts) as ydl:
+#         info = ydl.extract_info(url, download=True)
+#         base = Path(ydl.prepare_filename(info))
+
+#     target = base.with_suffix(".mp3" if download_type == "audio" else ".mp4")
+#     if not target.exists():
+#         files = [p for p in Path(tmp_dir).iterdir() if p.is_file()]
+#         if not files:
+#             raise RuntimeError("No output file produced.")
+#         target = files[0]
+
+#     return target
+
+
+# async def get_video_info(url: str, download_type: str = "video") -> dict[str, Any]:
+#     if YT_WORKER_URL:
+#         return await _fetch_info_remote(url=url, download_type=download_type)
+#     return await asyncio.to_thread(_extract_info_local, url)
+
+
+# async def download_youtube_media(
+#     url: str,
+#     download_type: str = "video",
+#     quality: str = "Best",
+# ) -> Path:
+#     if YT_WORKER_URL:
+#         return await _download_media_remote(
+#             url=url,
+#             download_type=download_type,
+#             quality=quality,
+#         )
+#     return await asyncio.to_thread(_download_local, url, download_type, quality)
+
+
 import asyncio
 import os
 from pathlib import Path
@@ -851,15 +1002,6 @@ def _base_ydl_opts() -> dict[str, Any]:
     if COOKIES_PATH and Path(COOKIES_PATH).is_file():
         opts["cookiefile"] = COOKIES_PATH
     return opts
-
-
-async def procces_youtube(url: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
-    download_type = kwargs.get("download_type") or (
-        args[0] if len(args) > 0 and isinstance(args[0], str) else "video"
-    )
-    if YT_WORKER_URL:
-        return await _fetch_info_remote(url=url, download_type=download_type)
-    return await asyncio.to_thread(_extract_info_local, url)
 
 
 async def _fetch_info_remote(url: str, download_type: str = "video") -> dict[str, Any]:
@@ -957,21 +1099,57 @@ def _download_local(
     return target
 
 
-async def get_video_info(url: str, download_type: str = "video") -> dict[str, Any]:
-    if YT_WORKER_URL:
-        return await _fetch_info_remote(url=url, download_type=download_type)
-    return await asyncio.to_thread(_extract_info_local, url)
+async def procces_youtube(url: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    download_type = kwargs.get("download_type") or (
+        args[0] if len(args) > 0 and isinstance(args[0], str) else "video"
+    )
+    try:
+        if YT_WORKER_URL:
+            data = await _fetch_info_remote(url=url, download_type=download_type)
+        else:
+            data = await asyncio.to_thread(_extract_info_local, url)
+
+        if isinstance(data, dict) and "success" in data:
+            return {
+                "download_type": download_type,
+                **data,
+            }
+
+        return {
+            "success": True,
+            "download_type": download_type,
+            **(data if isinstance(data, dict) else {}),
+        }
+    except Exception as exc:
+        return {
+            "success": False,
+            "error": str(exc) or UNAVAILABLE_MSG,
+        }
 
 
 async def download_youtube_media(
     url: str,
     download_type: str = "video",
     quality: str = "Best",
-) -> Path:
-    if YT_WORKER_URL:
-        return await _download_media_remote(
-            url=url,
-            download_type=download_type,
-            quality=quality,
-        )
-    return await asyncio.to_thread(_download_local, url, download_type, quality)
+) -> dict[str, Any]:
+    try:
+        if YT_WORKER_URL:
+            file_path = await _download_media_remote(
+                url=url,
+                download_type=download_type,
+                quality=quality,
+            )
+        else:
+            file_path = await asyncio.to_thread(
+                _download_local, url, download_type, quality
+            )
+
+        return {
+            "success": True,
+            "file_path": str(file_path),
+        }
+    except Exception as exc:
+        return {
+            "success": False,
+            "error": str(exc) or UNAVAILABLE_MSG,
+        }
