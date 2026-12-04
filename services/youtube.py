@@ -853,6 +853,15 @@ def _base_ydl_opts() -> dict[str, Any]:
     return opts
 
 
+async def procces_youtube(url: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    download_type = kwargs.get("download_type") or (
+        args[0] if len(args) > 0 and isinstance(args[0], str) else "video"
+    )
+    if YT_WORKER_URL:
+        return await _fetch_info_remote(url=url, download_type=download_type)
+    return await asyncio.to_thread(_extract_info_local, url)
+
+
 async def _fetch_info_remote(url: str, download_type: str = "video") -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=120.0) as client:
         response = await client.post(
